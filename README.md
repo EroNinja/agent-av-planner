@@ -189,6 +189,25 @@ To test log length, generate a set for each length with `--requests 75 --logs-di
 logs/r75`, run one sweep per set, then pass all the ids to `analyze.py --sweeps`.
 Non-default lengths get a `_r75` suffix so they can coexist.
 
+`--confusion` adds a confusion matrix per condition (rows are the true fault, columns
+the predicted one) with recall per fault and a macro F1. A fault the model never names
+scores F1 = 0, so a model that never says `no_fault` is not flattered. The Compare tab
+shows the same matrices. Answers that hit the output token limit are counted separately
+from other malformed answers, since a model that spends its whole budget reasoning has a
+budget problem rather than a formatting one.
+
+### Tables for the report
+
+```bash
+python export_report.py --sweeps id1,id2 --format markdown
+```
+
+Writes one row per model, log length and method: accuracy with a 95% Wilson interval,
+strict, proposal criterion, grounded, macro F1, malformed and truncated answers, mean
+tokens, and the paired McNemar p against Baseline A. `--format csv` or `--format latex`
+change the output, and `--output FILE` writes it to a file. The numbers come from the
+same analysis as `analyze.py`, so the report cannot disagree with the dashboard.
+
 ---
 
 ## Recovery and failure labels
@@ -214,6 +233,15 @@ Each is opt-in, so earlier sweeps stay comparable.
 | `--conditions ...,tool_agent` | Adds an agent that chooses read-only log tools, up to 5 rounds, and gets one chance to correct citations an automatic check could not confirm. It makes several LLM calls |
 | `--no-hint` | Removes the spread-versus-clustered rule from the prompt |
 | `--compound` with `generate_logs.py --suite --compound` | Adds two-fault runs, scored as an exact set |
+| `--latency-range` | Describes healthy latency as a 20-100ms band instead of a single 45ms figure. Milestone 2 found that the single figure led gpt-oss-20b to call a healthy 48.8ms mean elevated and label stakeholder `no_fault` logs `slow_query`. Also on `diagnose.py`, `run_pipeline.py` and in the dashboard |
+
+### Choosing logs
+
+`--limit N` caps a sweep while keeping an even mix of fault types: it takes one log of
+each fault in turn, so `--limit 8` runs two of each rather than the first eight by name.
+`--faults pool_exhausted,no_fault` and `--noise clean|noisy` narrow the set before the
+cap. The dashboard's **max logs** box and the sweep API's `limit`, `faults` and `noise`
+fields do the same.
 
 The summary measures failure spacing on the most common error type and lists other
 error types separately, so an unrelated transient cannot extend a burst.
