@@ -104,6 +104,8 @@ backend/
     taxonomy.py             fault types, descriptions, runbook table
     evidence.py             automatic evidence-citation scoring
     explorer.py             per-request timeline and located claims for the Explorer tab
+    experiments.py          prompt-variant grids, run as one sweep per variant
+    comparison.py           two sweeps paired log by log
     report.py               report tables as Markdown, CSV or LaTeX
     conditions.py           the two experimental arms, as event streams
     evaluation.py           sweep engine (log × model × condition)
@@ -118,10 +120,11 @@ backend/
       anthropic_client.py   official anthropic SDK
       groq_client.py        openai SDK pointed at Groq
       mock_client.py        offline rule engine
-  diagnose.py  run_pipeline.py  generate_logs.py  evaluate.py
+  diagnose.py  run_pipeline.py  generate_logs.py  evaluate.py  run_experiment.py  export_report.py
 
 frontend/
-  src/components/  DiagnoseView · AgentTrace · VerdictCard · CompareView · RunsView · ExplorerView
+  src/components/  DiagnoseView · AgentTrace · VerdictCard · CompareView · RunsView · ExplorerView · ExperimentsView
+  src/components/experiments/  ExperimentBuilder · ExperimentList · ExperimentResults · ComparisonTable · SweepCompare
   src/components/explorer/  LogPicker · RequestTimeline · RequestDetail · RawLogPanel · SummaryPanel · AnswersPanel · AnswerCard
 ```
 
@@ -237,6 +240,33 @@ why a model got a log right or wrong:
 The data comes from `GET /api/explorer/{log_name}`, built in
 `incident_response/explorer.py`. A test holds its claim checks to the evidence score's
 verdicts, so the page and the reported numbers cannot disagree.
+
+---
+
+## Experiments
+
+Several open questions change the prompt rather than the model: does the
+spread-versus-clustered hint matter, and does describing healthy latency as a range stop
+the `slow_query` false alarms? An experiment answers them by running the same logs,
+models and conditions once per combination of the varied factors, each as its own
+sweep, then comparing every variant with the all-default one log by log.
+
+```bash
+python run_experiment.py --vary hint,latency_range --arms groq:openai/gpt-oss-20b --noise noisy --limit 20
+```
+
+It prints each variant's accuracy, false alarms and changed answers against the
+baseline, with the exact McNemar p on the paired logs, and the sweep ids for
+`analyze.py` and `export_report.py`. It asks before running more than 400 model calls.
+
+The **Experiments** tab does the same with a builder, a history of past experiments, a
+chart of accuracy per variant and a comparison table per variant. Expanding a row lists
+every log whose answer changed and whether the variant fixed or broke it. Underneath,
+**Compare any two sweeps** pairs any two sweeps the same way, for example two log
+lengths or sweeps run before experiments existed.
+
+API: `POST /api/experiments`, `GET /api/experiments`, `GET /api/experiments/{id}`,
+`GET /api/experiments/{id}/stream` and `GET /api/compare?a=...&b=...`.
 
 ---
 
