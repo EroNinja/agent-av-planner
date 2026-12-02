@@ -28,6 +28,11 @@ def main() -> None:
     parser.add_argument("--provider", default="anthropic", choices=sorted(PROVIDERS))
     parser.add_argument("--model", default=None)
     parser.add_argument("--recovery", action="store_true", help="also ask for a recovery action")
+    parser.add_argument(
+        "--latency-range",
+        action="store_true",
+        help="describe healthy latency as a range instead of a single 45ms figure",
+    )
     parser.add_argument("--trace", action="store_true", help="print each agent step as it runs")
     args = parser.parse_args()
 
@@ -42,7 +47,9 @@ def main() -> None:
     log_text = args.log.read_text(encoding="utf-8")
     final = None
 
-    for event in diagnose_stream(log_text, client, "pipeline", recovery=args.recovery):
+    for event in diagnose_stream(
+        log_text, client, "pipeline", recovery=args.recovery, latency_range=args.latency_range
+    ):
         if event["type"] == "result":
             final = event["result"]
         elif args.trace and event["type"] == "step_done":

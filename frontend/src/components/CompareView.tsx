@@ -56,6 +56,7 @@ export default function CompareView({ providers, logs }: Props) {
   const [recovery, setRecovery] = useState(false);
   const [hint, setHint] = useState(true);
   const [maxLogs, setMaxLogs] = useState(0);
+  const [latencyRange, setLatencyRange] = useState(false);
   const [extras, setExtras] = useState<string[]>([]);
   const [analysis, setAnalysis] = useState<AnalysisArm[]>([]);
 
@@ -109,6 +110,7 @@ export default function CompareView({ providers, logs }: Props) {
         arms,
         conditions: ["single_agent", "pipeline", ...extras],
         hint,
+        latency_range: latencyRange,
         log_names: sweepLogs.map((log) => log.name),
         limit: maxLogs,
         recovery,
@@ -284,6 +286,17 @@ export default function CompareView({ providers, logs }: Props) {
           <label className="toggle" title="Removes the spread-versus-clustered rule from the prompt">
             <input type="checkbox" checked={!hint} onChange={(event) => setHint(!event.target.checked)} />
             remove hint
+          </label>
+          <label
+            className="toggle"
+            title="Describes healthy latency as a 20-100ms range instead of a single 45ms figure. Changes the prompt."
+          >
+            <input
+              type="checkbox"
+              checked={latencyRange}
+              onChange={(event) => setLatencyRange(event.target.checked)}
+            />
+            latency range
           </label>
           <label className="toggle" title="Changes the prompt, so these runs are not comparable with runs without it">
             <input

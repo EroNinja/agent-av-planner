@@ -63,6 +63,7 @@ class Diagnosis:
     recovery_requested: bool = False
     recovery: dict | None = None
     prompt_hint: bool = True
+    latency_range: bool = False
     compound: bool = False
     tool_trace: list[dict] = field(default_factory=list)
 
@@ -114,6 +115,7 @@ def diagnose_stream(
     recovery: bool = False,
     hint: bool = True,
     compound: bool = False,
+    latency_range: bool = False,
 ) -> Iterator[dict]:
     """Run one condition, yielding a trace event per agent step, then the result."""
     if condition not in ALL_CONDITIONS:
@@ -141,7 +143,9 @@ def diagnose_stream(
     if condition == "tool_agent":
         hypothesis = None
         agent_call_log.append("tool_agent (LLM with read-only tools)")
-        for event in run_tool_agent(log_text, client, recovery=recovery, hint=hint, compound=compound):
+        for event in run_tool_agent(
+            log_text, client, recovery=recovery, hint=hint, compound=compound, latency_range=latency_range
+        ):
             if event["type"] == "agent_done":
                 hypothesis, llm_calls, tool_trace = event["hypothesis"], event["llm_calls"], event["tool_trace"]
             else:
@@ -171,7 +175,9 @@ def diagnose_stream(
         }
         agent_call_log.append("hypothesis_agent (LLM)")
 
-        hypothesis = run_hypothesis(client, payload, recovery=recovery, hint=hint, compound=compound)
+        hypothesis = run_hypothesis(
+            client, payload, recovery=recovery, hint=hint, compound=compound, latency_range=latency_range
+        )
 
         yield {
             "type": "step_done",
@@ -195,6 +201,7 @@ def diagnose_stream(
     result.recovery = hypothesis.recovery
     result.llm_call_count = llm_calls
     result.prompt_hint = hint
+    result.latency_range = latency_range
     result.compound = compound
     result.tool_trace = tool_trace
     yield {"type": "result", "result": result.to_dict()}
@@ -207,10 +214,13 @@ def diagnose(
     recovery: bool = False,
     hint: bool = True,
     compound: bool = False,
+    latency_range: bool = False,
 ) -> Diagnosis:
     """Non-streaming convenience wrapper. Returns the final Diagnosis."""
     final: dict | None = None
-    for event in diagnose_stream(log_text, client, condition, recovery=recovery, hint=hint, compound=compound):
+    for event in diagnose_stream(
+        log_text, client, condition, recovery=recovery, hint=hint, compound=compound, latency_range=latency_range
+    ):
         if event["type"] == "result":
             final = event["result"]
     if final is None:  # pragma: no cover - diagnose_stream always ends in a result

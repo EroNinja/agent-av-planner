@@ -131,6 +131,7 @@ class SweepRequest(BaseModel):
     noise: str = Field(default="all", pattern="^(all|clean|noisy)$")
     recovery: bool = False
     hint: bool = True
+    latency_range: bool = False
 
 
 # --------------------------------------------------------------------------
@@ -383,11 +384,20 @@ _sweeps: dict[str, SweepJob] = {}
 _sweeps_lock = threading.Lock()
 
 
-def _run_sweep_job(job: SweepJob, records, arms, conditions, recovery: bool = False, hint: bool = True) -> None:
+def _run_sweep_job(
+    job: SweepJob, records, arms, conditions, recovery: bool = False, hint: bool = True, latency_range: bool = False
+) -> None:
     conn = db.connect(DB_PATH)
     try:
         for event in run_sweep_stream(
-            records, arms, conn, conditions=conditions, sweep_id=job.sweep_id, recovery=recovery, hint=hint
+            records,
+            arms,
+            conn,
+            conditions=conditions,
+            sweep_id=job.sweep_id,
+            recovery=recovery,
+            hint=hint,
+            latency_range=latency_range,
         ):
             job.append(event)
     except Exception as exc:  # noqa: BLE001
@@ -433,7 +443,9 @@ def start_sweep(request: SweepRequest) -> dict:
         _sweeps[sweep_id] = job
 
     thread = threading.Thread(
-        target=_run_sweep_job, args=(job, records, arms, conditions, request.recovery, request.hint), daemon=True
+        target=_run_sweep_job,
+        args=(job, records, arms, conditions, request.recovery, request.hint, request.latency_range),
+        daemon=True,
     )
     thread.start()
 

@@ -35,8 +35,7 @@ ids, error type names, counts, or latency figures. Never invent a value you cann
 point to in the input.
 {spread_rule}- A healthy run may still contain isolated unrelated warnings or a one-off transient \
 error. Those are not an injected fault. Report `no_fault` rather than inventing one.
-- Baseline latency for a healthy run of this service is roughly 45ms.
-- `confidence` is your genuine posterior that `predicted_fault` is correct, in [0, 1].
+{latency_rule}- `confidence` is your genuine posterior that `predicted_fault` is correct, in [0, 1].
 
 Respond with a single JSON object and nothing else -- no prose before or after, no \
 markdown code fences:
@@ -59,6 +58,19 @@ SPREAD_RULE = (
     "produce the same error count; the distribution is what separates them.\n"
 )
 
+POINT_BASELINE_RULE = "- Baseline latency for a healthy run of this service is roughly 45ms.\n"
+
+# Milestone 2, case 4: given the single 45ms figure, a small model called a
+# healthy 48.8ms mean "elevated" and labelled it slow_query, while real slow
+# queries in that dataset averaged ~600ms. A range, and a scale for what slow
+# looks like, removes the anchor. Opt-in, so earlier sweeps stay comparable.
+RANGE_BASELINE_RULE = (
+    "- Healthy latency for this service varies between runs and deployments: a mean anywhere "
+    "from about 20ms to 100ms is normal, and small differences inside that range mean nothing. "
+    "A slow-query fault raises typical latency several times above the healthy range, not by a "
+    "few milliseconds.\n"
+)
+
 COMPOUND_INSTRUCTIONS = (
     "\n\nMore than one fault can be present in a run. Add an `additional_faults` field to the "
     "JSON object: a list of any other fault labels that are also present, or an empty list."
@@ -76,13 +88,16 @@ def _recovery_instructions() -> str:
     )
 
 
-def system_prompt(recovery: bool = False, hint: bool = True, compound: bool = False) -> str:
+def system_prompt(
+    recovery: bool = False, hint: bool = True, compound: bool = False, latency_range: bool = False
+) -> str:
     taxonomy = "\n".join(f"- {name}: {desc}" for name, desc in FAULT_DESCRIPTIONS.items())
     base = SYSTEM_PROMPT.format(
         taxonomy=taxonomy,
         labels=", ".join(FAULT_TYPES),
         n=len(FAULT_TYPES),
         spread_rule=SPREAD_RULE if hint else "",
+        latency_rule=RANGE_BASELINE_RULE if latency_range else POINT_BASELINE_RULE,
     )
     if compound:
         base += COMPOUND_INSTRUCTIONS
@@ -194,10 +209,16 @@ def _extract_recovery(parsed: dict) -> dict | None:
 
 
 def run_hypothesis(
-    client: LLMClient, payload: str, recovery: bool = False, hint: bool = True, compound: bool = False
+    client: LLMClient,
+    payload: str,
+    recovery: bool = False,
+    hint: bool = True,
+    compound: bool = False,
+    latency_range: bool = False,
 ) -> Hypothesis:
     """Make the single model call and parse its answer tolerantly."""
-    response = client.complete(system_prompt(recovery, hint, compound), payload, max_tokens=MAX_TOKENS)
+    prompt = system_prompt(recovery, hint, compound, latency_range)
+    response = client.complete(prompt, payload, max_tokens=MAX_TOKENS)
     return parse_answer(response, compound)
 
 

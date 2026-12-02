@@ -135,10 +135,11 @@ def run_tool_agent(
     recovery: bool = False,
     hint: bool = True,
     compound: bool = False,
+    latency_range: bool = False,
 ) -> Iterator[dict]:
     """Yield a trace event per step, ending with an `agent_done` event."""
     tools = LogTools(log_text)
-    system = system_prompt(recovery, hint, compound) + AGENT_INSTRUCTIONS
+    system = system_prompt(recovery, hint, compound, latency_range) + AGENT_INSTRUCTIONS
     messages: list[dict] = [{"role": "user", "content": "One run's log is available through the tools. Diagnose it."}]
     usage = {"input": 0, "output": 0, "latency": 0.0, "calls": 0}
     trace: list[dict] = []

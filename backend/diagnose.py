@@ -23,6 +23,11 @@ def add_provider_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--provider", default="anthropic", choices=sorted(PROVIDERS))
     parser.add_argument("--model", default=None, help="defaults to the provider's default model")
     parser.add_argument("--recovery", action="store_true", help="also ask for a recovery action")
+    parser.add_argument(
+        "--latency-range",
+        action="store_true",
+        help="describe healthy latency as a range instead of a single 45ms figure",
+    )
 
 
 def main() -> None:
@@ -40,7 +45,13 @@ def main() -> None:
     except ProviderError as exc:
         sys.exit(f"provider error: {exc}")
 
-    result = diagnose(args.log.read_text(encoding="utf-8"), client, "single_agent", recovery=args.recovery)
+    result = diagnose(
+        args.log.read_text(encoding="utf-8"),
+        client,
+        "single_agent",
+        recovery=args.recovery,
+        latency_range=args.latency_range,
+    )
 
     print(
         json.dumps(

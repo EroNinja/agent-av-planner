@@ -69,6 +69,11 @@ def main() -> None:
     parser.add_argument("--recovery", action="store_true", help="also score a proposed recovery action")
     parser.add_argument("--no-hint", action="store_true", help="remove the spread-versus-clustered rule from the prompt")
     parser.add_argument("--compound", action="store_true", help="allow more than one fault per run")
+    parser.add_argument(
+        "--latency-range",
+        action="store_true",
+        help="describe healthy latency as a range instead of a single 45ms figure",
+    )
     parser.add_argument("--limit", type=int, default=0, help="cap the number of logs, balanced across fault types (0 = all)")
     parser.add_argument("--faults", default="", help="comma-separated fault types to keep (default: all)")
     parser.add_argument(
@@ -106,7 +111,7 @@ def main() -> None:
 
     cells: list[dict] = []
     sweep_id = "unknown"
-    for event in run_sweep_stream(records, arms, conn, conditions=conditions, recovery=args.recovery, hint=not args.no_hint, compound=args.compound):
+    for event in run_sweep_stream(records, arms, conn, conditions=conditions, recovery=args.recovery, hint=not args.no_hint, compound=args.compound, latency_range=args.latency_range):
         kind = event["type"]
         if kind == "arm_start":
             print(f"=== {event['arm']} ===")
