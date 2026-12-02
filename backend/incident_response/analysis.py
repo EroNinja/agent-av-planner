@@ -91,6 +91,56 @@ def _count_summary(rows: list[dict]) -> dict:
     }
 
 
+UNPARSED = "unparsed"
+
+
+def confusion_matrix(rows: list[dict]) -> dict:
+    """Counts of (true fault, predicted fault), with per-class precision and recall.
+
+    Accuracy says how often a condition was right; the matrix says which faults
+    it mistook for which. A pipeline that only ever confuses dependency_down
+    with pool_exhausted is failing on spacing, not on the task as a whole.
+    Answers with no usable label are counted in an `unparsed` column.
+    """
+    truths = sorted({row["true_fault"] for row in rows})
+    predicted = sorted({row["predicted_fault"] for row in rows if row["predicted_fault"]} - set(truths))
+    columns = truths + predicted + ([UNPARSED] if any(not row["predicted_fault"] for row in rows) else [])
+    counts: dict[str, dict[str, int]] = {truth: {column: 0 for column in columns} for truth in truths}
+    for row in rows:
+        counts[row["true_fault"]][row["predicted_fault"] or UNPARSED] += 1
+
+    per_class = {}
+    for label in truths:
+        true_positive = counts[label][label]
+        support = sum(counts[label].values())
+        called = sum(counts[truth].get(label, 0) for truth in truths)
+        precision = true_positive / called if called else None
+        recall = true_positive / support if support else None
+        # A fault the model never names scores F1 = 0, not "undefined": leaving
+        # it out of the macro average would flatter a model that never says
+        # no_fault, which is exactly the false-alarm failure this should expose.
+        if recall is None:
+            f1 = None
+        elif not precision or not recall:
+            f1 = 0.0
+        else:
+            f1 = 2 * precision * recall / (precision + recall)
+        per_class[label] = {
+            "support": support,
+            "precision": None if precision is None else round(precision, 4),
+            "recall": None if recall is None else round(recall, 4),
+            "f1": None if f1 is None else round(f1, 4),
+        }
+    f1_values = [stats["f1"] for stats in per_class.values() if stats["f1"] is not None]
+    return {
+        "rows": truths,
+        "columns": columns,
+        "counts": counts,
+        "per_class": per_class,
+        "macro_f1": round(sum(f1_values) / len(f1_values), 4) if f1_values else None,
+    }
+
+
 def _condition_summary(rows: list[dict]) -> dict:
     n = len(rows)
     calibration = [
@@ -103,6 +153,7 @@ def _condition_summary(rows: list[dict]) -> dict:
     labels = Counter(label for row in rows for label in json.loads(row["failure_labels"] or "[]"))
     return {
         "accuracy": _rate(rows, "correct"),
+        "confusion": confusion_matrix(rows),
         "strict": _rate(strict_rows, "strict"),
         "meets_proposal": _rate(rows, "meets_proposal"),
         "grounded": _rate(rows, "grounded"),
@@ -138,7 +189,7 @@ def analyze(conn: sqlite3.Connection, sweep_ids: list[str]) -> dict:
     marks = ",".join("?" for _ in sweep_ids)
     cursor = conn.execute(
         f"""
-        SELECT sweep_id, provider, model, request_count, log_name, condition, true_fault, correct,
+        SELECT sweep_id, provider, model, request_count, log_name, condition, true_fault, predicted_fault, correct,
                malformed, confidence, meets_proposal, grounded, input_tokens, output_tokens,
                recovery_valid, failure_labels, llm_call_count, payload
         FROM runs

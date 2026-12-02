@@ -23,10 +23,28 @@ def pair(summary: dict, key: str) -> str:
     return "  n/a" if rate is None else f"{rate:.3f}"
 
 
+SHORT = {"dependency_down": "dep_down", "pool_exhausted": "pool_exh", "slow_query": "slow_q", "no_fault": "no_fault"}
+
+
+def print_confusion(name: str, summary: dict) -> None:
+    """Rows are the true fault, columns the predicted one."""
+    matrix = summary["confusion"]
+    if not matrix["rows"]:
+        return
+    width = max(9, *(len(SHORT.get(c, c)) for c in matrix["columns"]))
+    print(f"  confusion ({name}), rows = true, columns = predicted, macro F1 = {matrix['macro_f1']}")
+    print("    " + " " * 10 + "".join(f"{SHORT.get(c, c):>{width}}" for c in matrix["columns"]) + "    recall")
+    for truth in matrix["rows"]:
+        cells = "".join(f"{matrix['counts'][truth][c]:>{width}}" for c in matrix["columns"])
+        recall = matrix["per_class"][truth]["recall"]
+        print(f"    {SHORT.get(truth, truth):<10}{cells}    {'n/a' if recall is None else f'{recall:.2f}'}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sweeps", default="", help="comma-separated sweep ids (default: latest)")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON")
+    parser.add_argument("--confusion", action="store_true", help="also print a confusion matrix per condition")
     parser.add_argument("--db", type=Path, default=BACKEND_DIR / "data" / "runs.db")
     args = parser.parse_args()
 
@@ -86,6 +104,11 @@ def main() -> None:
                 f"llm calls {summary['mean_llm_calls']}  tokens {summary['mean_input_tokens']}/{summary['mean_output_tokens']}  "
                 f"vs baseline only-baseline={stats['only_single']} only-this={stats['only_pipeline']} p={stats['p']:.3f}"
             )
+        if args.confusion:
+            print_confusion("baseline", single)
+            print_confusion("pipeline", pipeline)
+            for name, other in arm["others"].items():
+                print_confusion(name, other["summary"])
         print()
 
 
