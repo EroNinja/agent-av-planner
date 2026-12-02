@@ -30,8 +30,17 @@ from pydantic import BaseModel, Field
 
 from . import db
 from .analysis import analyze
+from .comparison import compare_sweeps
 from .conditions import ALL_CONDITIONS, CONDITIONS, diagnose_stream
 from .evaluation import Arm, plan_size, run_sweep_stream, select_logs, validate_arms
+from .experiments import (
+    FACTOR_LABELS,
+    FACTORS,
+    MAX_VARIANTS,
+    expand_grid,
+    experiment_size,
+    run_experiment_stream,
+)
 from .explorer import explore
 from .key_store import KeyStore, KeyStoreError
 from .log_generator import discover_logs, generate_log, generate_suite
@@ -498,6 +507,176 @@ def stream_sweep(sweep_id: str) -> StreamingResponse:
 @app.get("/api/sweeps")
 def sweeps() -> dict:
     return {"sweeps": db.list_sweeps(_conn)}
+
+
+@app.get("/api/compare")
+def compare(a: str, b: str) -> dict:
+    """Two sweeps side by side, paired log by log."""
+    if a == b:
+        raise HTTPException(status_code=400, detail="pick two different sweeps")
+    result = compare_sweeps(_conn, a, b)
+    if not result["n_runs_a"] or not result["n_runs_b"]:
+        missing = a if not result["n_runs_a"] else b
+        raise HTTPException(status_code=404, detail=f"sweep '{missing}' has no successful runs")
+    return result
+
+
+# --------------------------------------------------------------------------
+# Experiments (a grid of prompt variants, one sweep each)
+# --------------------------------------------------------------------------
+
+class ExperimentRequest(BaseModel):
+    name: str = Field(default="", max_length=120)
+    vary: list[str] = Field(default_factory=lambda: list(FACTORS))
+    arms: list[str] = Field(default_factory=list, description="provider:model strings")
+    conditions: list[str] = Field(default_factory=lambda: list(CONDITIONS))
+    limit: int = Field(default=0, ge=0, le=2000)
+    faults: list[str] | None = None
+    noise: str = Field(default="noisy", pattern="^(all|clean|noisy)$")
+    request_count: int | None = Field(default=None, ge=5, le=400)
+
+
+_experiments: dict[str, SweepJob] = {}
+
+
+def _parse_arms(tokens: list[str]) -> list[Arm]:
+    arms: list[Arm] = []
+    for token in tokens or ["mock:"]:
+        provider, _, model = token.partition(":")
+        if provider not in PROVIDERS:
+            raise HTTPException(status_code=400, detail=f"unknown provider '{provider}'")
+        arms.append(Arm(provider=provider, model=model or PROVIDERS[provider]["default_model"]))
+    try:
+        validate_arms(arms)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return arms
+
+
+@app.get("/api/experiments/factors")
+def experiment_factors() -> dict:
+    return {
+        "max_variants": MAX_VARIANTS,
+        "factors": [
+            {
+                "name": name,
+                "levels": [{"value": level, "label": FACTOR_LABELS[name][level]} for level in levels],
+                "default": levels[0],
+            }
+            for name, levels in FACTORS.items()
+        ],
+    }
+
+
+def _run_experiment_job(job: SweepJob, records, arms, variants, conditions, name: str, spec: dict) -> None:
+    conn = db.connect(DB_PATH)
+    try:
+        for event in run_experiment_stream(
+            records, arms, conn, variants, conditions, name=name, experiment_id=job.sweep_id, spec=spec
+        ):
+            job.append(event)
+    except Exception as exc:  # noqa: BLE001
+        job.error = f"{type(exc).__name__}: {exc}"
+        job.append({"type": "error", "message": job.error})
+    finally:
+        conn.close()
+        job.finished.set()
+        job.append({"type": "stream_end"})
+
+
+@app.post("/api/experiments")
+def start_experiment(request: ExperimentRequest) -> dict:
+    try:
+        variants = expand_grid(request.vary)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    conditions = request.conditions or list(CONDITIONS)
+    for condition in conditions:
+        if condition not in ALL_CONDITIONS:
+            raise HTTPException(status_code=400, detail=f"unknown condition '{condition}'")
+    arms = _parse_arms(request.arms)
+
+    noise = {"all": None, "clean": False, "noisy": True}[request.noise]
+    records = discover_logs(LOGS_DIR)
+    if request.request_count:
+        records = [record for record in records if record.request_count == request.request_count]
+    records = select_logs(records, limit=request.limit, faults=request.faults, noise=noise)
+    if not records:
+        raise HTTPException(status_code=400, detail="no logs match -- generate some first")
+
+    experiment_id = uuid.uuid4().hex[:12]
+    total = experiment_size(len(records), len(arms), len(conditions), len(variants))
+    spec = {
+        "vary": request.vary,
+        "arms": [arm.key for arm in arms],
+        "conditions": conditions,
+        "limit": request.limit,
+        "faults": request.faults or [],
+        "noise": request.noise,
+        "request_count": request.request_count,
+        "n_logs": len(records),
+    }
+    job = SweepJob(experiment_id, total)
+    with _sweeps_lock:
+        _experiments[experiment_id] = job
+    threading.Thread(
+        target=_run_experiment_job,
+        args=(job, records, arms, variants, conditions, request.name.strip(), spec),
+        daemon=True,
+    ).start()
+    return {
+        "experiment_id": experiment_id,
+        "total": total,
+        "n_logs": len(records),
+        "variants": [variant.to_dict() for variant in variants],
+        "arms": spec["arms"],
+        "conditions": conditions,
+    }
+
+
+@app.get("/api/experiments/{experiment_id}/stream")
+def stream_experiment(experiment_id: str) -> StreamingResponse:
+    with _sweeps_lock:
+        job = _experiments.get(experiment_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"no running experiment '{experiment_id}'")
+
+    def events() -> Iterator[str]:
+        cursor = 0
+        while True:
+            batch = job.snapshot(cursor)
+            cursor += len(batch)
+            for event in batch:
+                if event.get("type") == "stream_end":
+                    return
+                yield sse(event)
+            if job.finished.is_set() and cursor >= len(job.events):
+                return
+            job.wait_for_event(timeout=0.5)
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+
+@app.get("/api/experiments")
+def experiments() -> dict:
+    return {"experiments": db.list_experiments(_conn)}
+
+
+@app.get("/api/experiments/{experiment_id}")
+def experiment(experiment_id: str) -> dict:
+    """One experiment, with every variant compared against the first."""
+    record = db.get_experiment(_conn, experiment_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"no experiment '{experiment_id}'")
+    sweeps = [sweep for sweep in record["sweeps"] if sweep["n_runs"]]
+    base = sweeps[0]["sweep_id"] if sweeps else None
+    record["baseline_sweep"] = base
+    record["comparisons"] = [
+        {"sweep_id": sweep["sweep_id"], "variant": sweep["variant"], **compare_sweeps(_conn, base, sweep["sweep_id"])}
+        for sweep in sweeps[1:]
+    ]
+    return record
 
 
 # --------------------------------------------------------------------------

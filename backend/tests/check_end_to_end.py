@@ -109,6 +109,25 @@ status, text = call("/api/sweep", "POST", {"arms": ["mock:"], "faults": ["slow_q
 check("fault filter applies", status == 200 and json.loads(text)["n_logs"] == 2, text[:90])
 check("bad noise value rejected", call("/api/sweep", "POST", {"arms": ["mock:"], "noise": "loud"})[0] == 422)
 
+factors = json.loads(call("/api/experiments/factors")[1])
+check("experiment factors are listed", {f["name"] for f in factors["factors"]} == {"hint", "latency_range"})
+status, text = call("/api/experiments", "POST", {"name": "e2e", "arms": ["mock:"], "vary": ["hint", "latency_range"], "conditions": ["single_agent", "pipeline"], "limit": 4})
+started = json.loads(text)
+check("experiment starts", status == 200 and started["total"] == 32 and len(started["variants"]) == 4, text[:120])
+ev = events(call(f"/api/experiments/{started['experiment_id']}/stream")[1])
+check("experiment completes", ev[-1]["type"] == "experiment_done" and ev[-1]["completed"] == 32, ev[-1])
+stored = json.loads(call(f"/api/experiments/{started['experiment_id']}")[1])
+check("experiment is stored", stored["status"] == "done" and stored["name"] == "e2e" and len(stored["sweeps"]) == 4)
+check("variants are compared with the first", len(stored["comparisons"]) == 3 and stored["comparisons"][0]["n_shared"] == 8, len(stored["comparisons"]))
+check("experiments are listed", any(item["id"] == started["experiment_id"] for item in json.loads(call("/api/experiments")[1])["experiments"]))
+check("bad factor rejected", call("/api/experiments", "POST", {"arms": ["mock:"], "vary": ["temperature"]})[0] == 400)
+check("unknown experiment is 404", call("/api/experiments/nope")[0] == 404)
+a, b = stored["sweeps"][0]["sweep_id"], stored["sweeps"][1]["sweep_id"]
+status, text = call(f"/api/compare?a={a}&b={b}")
+check("two sweeps compare", status == 200 and json.loads(text)["n_shared"] == 8)
+check("comparing a sweep with itself is rejected", call(f"/api/compare?a={a}&b={a}")[0] == 400)
+check("comparing with an unknown sweep is 404", call(f"/api/compare?a={a}&b=nope")[0] == 404)
+
 req = urllib.request.Request(BASE + "/api/keys")
 req.add_header("Host", "evil.example")
 try:
