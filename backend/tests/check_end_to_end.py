@@ -87,6 +87,16 @@ check("real-log diagnosis", status == 200 and "hypotheses" in json.loads(text))
 check("empty real log rejected", call("/api/real-log/preview", "POST", {"text": "  "})[0] == 400)
 check("oversize real log rejected", call("/api/real-log/preview", "POST", {"text": "x" * 5_000_001})[0] == 413)
 
+status, text = call("/api/sweep", "POST", {"arms": ["mock:"], "conditions": ["pipeline"], "limit": 4})
+capped = json.loads(text)
+check("capped sweep starts", status == 200 and capped["n_logs"] == 4, capped.get("n_logs"))
+ev = events(call(f"/api/sweep/{capped['sweep_id']}/stream")[1])
+faults = {e["true_fault"] for e in ev if e["type"] == "cell"}
+check("capped sweep covers every fault", faults == {"dependency_down", "slow_query", "pool_exhausted", "no_fault"}, faults)
+status, text = call("/api/sweep", "POST", {"arms": ["mock:"], "faults": ["slow_query"], "noise": "noisy"})
+check("fault filter applies", status == 200 and json.loads(text)["n_logs"] == 2, text[:90])
+check("bad noise value rejected", call("/api/sweep", "POST", {"arms": ["mock:"], "noise": "loud"})[0] == 422)
+
 req = urllib.request.Request(BASE + "/api/keys")
 req.add_header("Host", "evil.example")
 try:

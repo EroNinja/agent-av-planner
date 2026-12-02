@@ -93,6 +93,36 @@ def balanced_order(records: Sequence[LogRecord]) -> list[LogRecord]:
     return sorted(records, key=key)
 
 
+def select_logs(
+    records: Sequence[LogRecord],
+    limit: int = 0,
+    faults: Sequence[str] | None = None,
+    noise: bool | None = None,
+) -> list[LogRecord]:
+    """Filter logs, then cap them without losing balance across fault types.
+
+    Taking the first N logs in name order picks every dependency_down log
+    before any other fault, so `--limit 8` used to test a single fault type.
+    Capping after `balanced_order` keeps one of each fault per round instead.
+    """
+    chosen = [
+        record
+        for record in records
+        if (not faults or record.true_fault in faults) and (noise is None or record.noise == noise)
+    ]
+    # Interleave by fault type directly: run-number order alone is unbalanced
+    # when clean and noisy logs share a directory, since each run number then
+    # holds two logs per fault.
+    by_fault: dict[str, list[LogRecord]] = {}
+    for record in balanced_order(chosen):
+        by_fault.setdefault(record.true_fault, []).append(record)
+    queues = [by_fault[fault] for fault in sorted(by_fault)]
+    interleaved: list[LogRecord] = []
+    for index in range(max((len(queue) for queue in queues), default=0)):
+        interleaved.extend(queue[index] for queue in queues if index < len(queue))
+    return interleaved[:limit] if limit else interleaved
+
+
 def plan_size(n_logs: int, arms: Sequence[Arm], conditions: Sequence[str]) -> int:
     return n_logs * len(arms) * len(conditions)
 

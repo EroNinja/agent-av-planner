@@ -54,6 +54,7 @@ export default function CompareView({ providers, logs }: Props) {
   const [length, setLength] = useState(30);
   const [recovery, setRecovery] = useState(false);
   const [hint, setHint] = useState(true);
+  const [maxLogs, setMaxLogs] = useState(0);
   const [extras, setExtras] = useState<string[]>([]);
   const [analysis, setAnalysis] = useState<AnalysisArm[]>([]);
 
@@ -62,6 +63,8 @@ export default function CompareView({ providers, logs }: Props) {
   const sweepLogs = logs.filter(
     (log) => (logSet === "all" || (logSet === "noisy") === log.noise) && log.request_count === length,
   );
+  // The server caps the set after balancing it across fault types.
+  const sweepSize = maxLogs > 0 ? Math.min(maxLogs, sweepLogs.length) : sweepLogs.length;
 
   useEffect(() => {
     setPickModel(providerInfo?.default_model ?? "");
@@ -106,6 +109,7 @@ export default function CompareView({ providers, logs }: Props) {
         conditions: ["single_agent", "pipeline", ...extras],
         hint,
         log_names: sweepLogs.map((log) => log.name),
+        limit: maxLogs,
         recovery,
       });
       setSweepId(started.sweep_id);
@@ -248,7 +252,7 @@ export default function CompareView({ providers, logs }: Props) {
 
         <div className="row">
           <button className="primary" onClick={runSweep} disabled={running || !arms.length || !sweepLogs.length}>
-            {running ? "Running…" : `Run sweep (${sweepLogs.length * arms.length * (2 + extras.length)} diagnoses)`}
+            {running ? "Running…" : `Run sweep (${sweepSize * arms.length * (2 + extras.length)} diagnoses)`}
           </button>
           {[
             ["pipeline_no_spacing", "no-spacing pipeline"],
@@ -265,6 +269,17 @@ export default function CompareView({ providers, logs }: Props) {
               {label}
             </label>
           ))}
+          <label className="toggle" title="Cap the number of logs, keeping an even mix of fault types. 0 runs all of them.">
+            max logs
+            <input
+              type="number"
+              min={0}
+              max={sweepLogs.length}
+              value={maxLogs}
+              style={{ width: 56 }}
+              onChange={(event) => setMaxLogs(Math.max(0, Number(event.target.value) || 0))}
+            />
+          </label>
           <label className="toggle" title="Removes the spread-versus-clustered rule from the prompt">
             <input type="checkbox" checked={!hint} onChange={(event) => setHint(!event.target.checked)} />
             remove hint

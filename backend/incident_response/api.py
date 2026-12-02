@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 from . import db
 from .analysis import analyze
 from .conditions import ALL_CONDITIONS, CONDITIONS, diagnose_stream
-from .evaluation import Arm, plan_size, run_sweep_stream, validate_arms
+from .evaluation import Arm, plan_size, run_sweep_stream, select_logs, validate_arms
 from .key_store import KeyStore, KeyStoreError
 from .log_generator import discover_logs, generate_log, generate_suite
 from .providers import PROVIDERS, get_client, provider_catalog, verify_key
@@ -126,6 +126,9 @@ class SweepRequest(BaseModel):
     arms: list[str] = Field(default_factory=list, description="provider:model strings")
     conditions: list[str] = Field(default_factory=lambda: list(CONDITIONS))
     log_names: list[str] | None = None
+    limit: int = Field(default=0, ge=0, le=2000, description="cap, balanced across fault types (0 = all)")
+    faults: list[str] | None = None
+    noise: str = Field(default="all", pattern="^(all|clean|noisy)$")
     recovery: bool = False
     hint: bool = True
 
@@ -402,6 +405,8 @@ def start_sweep(request: SweepRequest) -> dict:
     if request.log_names:
         wanted = set(request.log_names)
         records = [record for record in records if record.name in wanted]
+    noise = {"all": None, "clean": False, "noisy": True}[request.noise]
+    records = select_logs(records, limit=request.limit, faults=request.faults, noise=noise)
     if not records:
         raise HTTPException(status_code=400, detail="no logs to evaluate -- generate some first")
 

@@ -19,9 +19,10 @@ from dotenv import load_dotenv
 
 from incident_response.conditions import ALL_CONDITIONS, CONDITIONS
 from incident_response.db import connect, init_db
-from incident_response.evaluation import Arm, plan_size, run_sweep_stream, summarize_cells, validate_arms
+from incident_response.evaluation import Arm, plan_size, run_sweep_stream, select_logs, summarize_cells, validate_arms
 from incident_response.log_generator import discover_logs
 from incident_response.providers import PROVIDERS
+from incident_response.taxonomy import COMPOUND_FAULTS, FAULT_TYPES
 
 BACKEND_DIR = Path(__file__).resolve().parent
 DEFAULT_LOGS_DIR = BACKEND_DIR / "logs"
@@ -68,15 +69,28 @@ def main() -> None:
     parser.add_argument("--recovery", action="store_true", help="also score a proposed recovery action")
     parser.add_argument("--no-hint", action="store_true", help="remove the spread-versus-clustered rule from the prompt")
     parser.add_argument("--compound", action="store_true", help="allow more than one fault per run")
-    parser.add_argument("--limit", type=int, default=0, help="cap the number of logs (0 = all)")
+    parser.add_argument("--limit", type=int, default=0, help="cap the number of logs, balanced across fault types (0 = all)")
+    parser.add_argument("--faults", default="", help="comma-separated fault types to keep (default: all)")
+    parser.add_argument(
+        "--noise",
+        choices=("all", "clean", "noisy"),
+        default="all",
+        help="keep only clean or only noisy logs",
+    )
     parser.add_argument("--db", type=Path, default=BACKEND_DIR / "data" / "runs.db")
     args = parser.parse_args()
 
     records = discover_logs(args.logs_dir)
     if not records:
         sys.exit(f"no logs with ground truth found in {args.logs_dir} -- run generate_logs.py --suite first")
-    if args.limit:
-        records = records[: args.limit]
+    faults = [f.strip() for f in args.faults.split(",") if f.strip()]
+    unknown = [f for f in faults if f not in FAULT_TYPES + COMPOUND_FAULTS]
+    if unknown:
+        sys.exit(f"unknown fault type(s) in --faults: {', '.join(unknown)}")
+    noise = {"all": None, "clean": False, "noisy": True}[args.noise]
+    records = select_logs(records, limit=args.limit, faults=faults, noise=noise)
+    if not records:
+        sys.exit("no logs match the --faults/--noise filters")
 
     arms = parse_arms(args.arms)
     conditions = [c.strip() for c in args.conditions.split(",") if c.strip()]
