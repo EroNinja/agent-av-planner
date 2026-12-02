@@ -179,8 +179,26 @@ export interface CountStat extends RateStat {
   runs_with_wrong_count: number;
 }
 
+export interface ClassStat {
+  support: number;
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+}
+
+/** Rows are true faults, columns predicted ones (plus `unparsed`). */
+export interface ConfusionMatrix {
+  rows: string[];
+  columns: string[];
+  counts: Record<string, Record<string, number>>;
+  per_class: Record<string, ClassStat>;
+  macro_f1: number | null;
+}
+
 export interface ConditionAnalysis {
   accuracy: RateStat;
+  // Absent from servers older than the confusion matrix.
+  confusion?: ConfusionMatrix;
   strict: RateStat;
   meets_proposal: RateStat;
   grounded: RateStat;

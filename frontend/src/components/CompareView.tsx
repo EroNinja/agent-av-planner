@@ -21,6 +21,7 @@ import {
   type SweepEvent,
 } from "../lib/api";
 import { CONDITION_LABELS, SERIES, STATUS, num, pct } from "../lib/theme";
+import ConfusionMatrix from "./ConfusionMatrix";
 
 const AXIS = { fill: "var(--text-muted)", fontSize: 11 };
 
@@ -648,6 +649,32 @@ export default function CompareView({ providers, logs }: Props) {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {analysis.some((arm) => arm.single_agent.confusion || arm.pipeline.confusion) && (
+        <div className="card">
+          <div className="card-head">
+            <div>
+              <h3>Which faults were mistaken for which</h3>
+              <p>Rows are the true fault, columns the predicted one. Off-diagonal cells are mistakes.</p>
+            </div>
+          </div>
+          {analysis.map((arm) => (
+            <div key={`confusion-${arm.provider}:${arm.model}|${arm.request_count}`} style={{ marginBottom: 18 }}>
+              <div className="mono muted" style={{ marginBottom: 8 }}>
+                {shortModel(arm.model)}
+                {arm.request_count ? ` · ${arm.request_count} requests` : ""}
+              </div>
+              <div className="confusion-grid">
+                <ConfusionMatrix title={CONDITION_LABELS.single_agent} matrix={arm.single_agent.confusion} />
+                <ConfusionMatrix title={CONDITION_LABELS.pipeline} matrix={arm.pipeline.confusion} />
+                {Object.entries(arm.others).map(([name, other]) => (
+                  <ConfusionMatrix key={name} title={CONDITION_LABELS[name] ?? name} matrix={other.summary.confusion} />
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
