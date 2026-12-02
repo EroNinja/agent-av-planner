@@ -39,6 +39,17 @@ class LLMResponse:
     def ok(self) -> bool:
         return self.error is None
 
+    @property
+    def truncated(self) -> bool:
+        """The model stopped because it hit the output token limit.
+
+        Reasoning models can spend the whole budget thinking and return no
+        visible answer. That is a budget problem, not a formatting one, so it
+        is reported apart from other malformed answers.
+        """
+        reason = self.raw_meta.get("finish_reason") or self.raw_meta.get("stop_reason")
+        return reason in ("length", "max_tokens")
+
 
 @dataclass
 class ToolCall:

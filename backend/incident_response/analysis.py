@@ -61,6 +61,13 @@ def _rate(rows: list[dict], key: str) -> dict:
     return {"k": hits, "n": n, "rate": round(hits / n, 4) if n else None, "ci95": wilson_interval(hits, n)}
 
 
+def _payload(row: dict) -> dict:
+    try:
+        return json.loads(row.get("payload") or "{}") or {}
+    except (TypeError, ValueError):
+        return {}
+
+
 def _count_summary(rows: list[dict]) -> dict:
     """Stated error counts that match the log, from each run's evidence report.
 
@@ -69,10 +76,7 @@ def _count_summary(rows: list[dict]) -> dict:
     """
     scored = checked = supported = wrong_runs = 0
     for row in rows:
-        try:
-            evidence = (json.loads(row.get("payload") or "{}") or {}).get("evidence") or {}
-        except (TypeError, ValueError):
-            continue
+        evidence = _payload(row).get("evidence") or {}
         if "count_claims_checked" not in evidence:
             continue
         scored += 1
@@ -162,6 +166,7 @@ def _condition_summary(rows: list[dict]) -> dict:
         "invalid_after_correct": sum(1 for row in recovery_rows if row["correct"] == 1 and row["recovery_valid"] == 0),
         "failure_labels": dict(labels.most_common()),
         "malformed": sum(row["malformed"] for row in rows),
+        "truncated": sum(1 for row in rows if _payload(row).get("truncated")),
         "brier": brier_score(calibration),
         "ece": expected_calibration_error(calibration),
         "mean_llm_calls": round(sum(row["llm_call_count"] or 1 for row in rows) / n, 2) if n else None,

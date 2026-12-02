@@ -51,6 +51,7 @@ class Diagnosis:
     agent_call_log: list[str] = field(default_factory=list)
     llm_call_count: int = 1
     malformed: bool = False
+    truncated: bool = False
     api_error: bool = False
     parse_error: str | None = None
     input_tokens: int = 0
@@ -94,6 +95,7 @@ def _finalize(
         agent_call_log=agent_call_log,
         llm_call_count=1,
         malformed=hypothesis.malformed,
+        truncated=hypothesis.truncated,
         api_error=hypothesis.api_error,
         parse_error=hypothesis.parse_error,
         input_tokens=response.input_tokens if response else 0,

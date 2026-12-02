@@ -145,6 +145,10 @@ class Hypothesis:
     response: LLMResponse | None = None
     recovery: dict | None = None
 
+    @property
+    def truncated(self) -> bool:
+        return bool(self.response and self.response.truncated)
+
     def to_dict(self) -> dict:
         return {
             "predicted_fault": self.predicted_fault,
@@ -152,6 +156,7 @@ class Hypothesis:
             "confidence": self.confidence,
             "ranked_alternatives": self.ranked_alternatives,
             "malformed": self.malformed,
+            "truncated": self.truncated,
             "api_error": self.api_error,
             "parse_error": self.parse_error,
             "recovery": self.recovery,

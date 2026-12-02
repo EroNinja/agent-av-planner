@@ -91,6 +91,10 @@ def main() -> None:
                 f"   stated {counts[0]['k']}/{counts[0]['n']} -> {counts[1]['k']}/{counts[1]['n']}"
                 f"   runs with a wrong count {counts[0]['runs_with_wrong_count']} -> {counts[1]['runs_with_wrong_count']}"
             )
+        print(
+            f"  {'unusable':<15} malformed {single['malformed']} -> {pipeline['malformed']}"
+            f"   hit token limit {single['truncated']} -> {pipeline['truncated']}"
+        )
         print(f"  {'brier':<15} {single['brier']} -> {pipeline['brier']}")
         print(f"  {'labels base':<15} {single['failure_labels'] or 'none'}")
         print(f"  {'labels pipe':<15} {pipeline['failure_labels'] or 'none'}")
