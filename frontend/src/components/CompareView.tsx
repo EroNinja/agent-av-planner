@@ -57,6 +57,7 @@ export default function CompareView({ providers, logs }: Props) {
   const [hint, setHint] = useState(true);
   const [maxLogs, setMaxLogs] = useState(0);
   const [latencyRange, setLatencyRange] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [extras, setExtras] = useState<string[]>([]);
   const [analysis, setAnalysis] = useState<AnalysisArm[]>([]);
 
@@ -92,6 +93,28 @@ export default function CompareView({ providers, logs }: Props) {
   useEffect(() => {
     refreshStats(sweepId);
   }, [scopeToSweep]);
+
+  async function copyReport() {
+    const id = scopeToSweep ? sweepId : null;
+    let table: string;
+    try {
+      table = await api.report(id);
+    } catch (exc) {
+      setError(String(exc));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(table);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard access can be refused (embedded browsers, no focus): fall back to a download.
+      const link = document.createElement("a");
+      link.href = api.reportUrl(id, "markdown");
+      link.download = "";
+      link.click();
+    }
+  }
 
   function addArm() {
     const key = `${pickProvider}:${pickModel}`;
@@ -533,6 +556,17 @@ export default function CompareView({ providers, logs }: Props) {
                 that match the log, from runs scored since count checking was added. p is exact McNemar,
                 and below 0.05 is the usual bar.
               </p>
+            </div>
+            <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+              <button onClick={copyReport} title="Copy this sweep's results as a Markdown table for the report">
+                {copied ? "Copied" : "Copy table"}
+              </button>
+              <a className="button" href={api.reportUrl(scopeToSweep ? sweepId : null, "csv")} download>
+                CSV
+              </a>
+              <a className="button" href={api.reportUrl(scopeToSweep ? sweepId : null, "latex")} download>
+                LaTeX
+              </a>
             </div>
           </div>
           <div className="scrollx">

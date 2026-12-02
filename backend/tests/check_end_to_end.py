@@ -69,6 +69,12 @@ check("analysis covers extra conditions", set(analysis["others"]) == {"pipeline_
 runs = json.loads(call(f"/api/runs?sweep_id={sweep['sweep_id']}")[1])["runs"]
 check("runs recorded", len(runs) == 32 and "failure_labels" in runs[0])
 check("run detail", json.loads(call(f"/api/runs/{runs[0]['id']}")[1])["id"] == runs[0]["id"])
+status, text = call(f"/api/report?sweep_ids={sweep['sweep_id']}")
+check("report table", status == 200 and text.startswith("| Model |") and sweep["sweep_id"] in text, text[:60])
+status, text = call(f"/api/report?sweep_ids={sweep['sweep_id']}&format=csv")
+check("report csv", status == 200 and text.startswith("model,") and text.count("\n") == 5, text.count("\n"))
+check("unknown report format rejected", call("/api/report?format=docx")[0] == 400)
+check("report on an unknown sweep is 404", call("/api/report?sweep_ids=nope")[0] == 404)
 
 fake_key = "gsk_" + "b" * 30
 status, text = call("/api/keys", "POST", {"provider": "groq", "label": "e2e", "value": fake_key, "activate": True})

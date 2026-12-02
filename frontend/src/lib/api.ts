@@ -179,6 +179,8 @@ export interface CountStat extends RateStat {
   runs_with_wrong_count: number;
 }
 
+export type ReportFormat = "markdown" | "csv" | "latex";
+
 export interface ClassStat {
   support: number;
   precision: number | null;
@@ -334,6 +336,14 @@ export const api = {
     json<{ sweep_ids: string[]; arms: AnalysisArm[] }>(
       `/api/analysis${sweepId ? `?sweep_ids=${sweepId}` : ""}`,
     ),
+  /** The report table as text, or the URL that downloads it. */
+  reportUrl: (sweepId: string | null, format: ReportFormat = "markdown") =>
+    `/api/report?format=${format}${sweepId ? `&sweep_ids=${sweepId}` : ""}`,
+  report: async (sweepId: string | null, format: ReportFormat = "markdown") => {
+    const response = await fetch(api.reportUrl(sweepId, format));
+    if (!response.ok) throw new Error(`report failed: ${response.status}`);
+    return response.text();
+  },
   realLogPreview: (text: string) =>
     json<RealLogPreview>("/api/real-log/preview", { method: "POST", body: JSON.stringify({ text }) }),
   realLogDiagnose: (text: string, provider: string, model: string) =>

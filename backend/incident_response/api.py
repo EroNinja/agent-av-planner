@@ -24,7 +24,7 @@ from typing import Iterator
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 
@@ -37,6 +37,7 @@ from .log_generator import discover_logs, generate_log, generate_suite
 from .providers import PROVIDERS, get_client, provider_catalog, verify_key
 from .real_logs import MAX_LOG_BYTES, diagnose_real, preview as preview_real_log
 from .recovery import assess_recovery
+from .report import FORMATS as REPORT_FORMATS
 from .providers.base import ProviderError
 from .taxonomy import FAULT_DESCRIPTIONS, FAULT_TYPES, RUNBOOK
 
@@ -522,6 +523,26 @@ def analysis(sweep_ids: str | None = None) -> dict:
         latest = db.latest_sweep(_conn)
         wanted = [latest] if latest else []
     return analyze(_conn, wanted)
+
+
+REPORT_MEDIA_TYPES = {"markdown": "text/markdown", "csv": "text/csv", "latex": "application/x-latex"}
+REPORT_EXTENSIONS = {"markdown": "md", "csv": "csv", "latex": "tex"}
+
+
+@app.get("/api/report")
+def report(sweep_ids: str | None = None, format: str = Query(default="markdown")) -> PlainTextResponse:
+    """The analysis as a table for the written report, as export_report.py writes it."""
+    if format not in REPORT_FORMATS:
+        raise HTTPException(status_code=400, detail=f"unknown format '{format}' (have: {', '.join(sorted(REPORT_FORMATS))})")
+    result = analysis(sweep_ids)
+    if not result["arms"]:
+        raise HTTPException(status_code=404, detail="no successful runs to report -- run a sweep first")
+    filename = f"results-{'-'.join(result['sweep_ids'])}.{REPORT_EXTENSIONS[format]}"
+    return PlainTextResponse(
+        REPORT_FORMATS[format](result),
+        media_type=REPORT_MEDIA_TYPES[format],
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/api/stats")

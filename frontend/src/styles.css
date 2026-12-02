@@ -137,7 +137,8 @@ select, input[type="number"], input[type="text"], input[type="password"] {
 }
 select:hover, input:hover { border-color: var(--border-strong); }
 
-button {
+button,
+a.button {
   font: inherit;
   padding: 7px 14px;
   border-radius: var(--radius);
@@ -146,7 +147,9 @@ button {
   color: var(--text-primary);
   cursor: pointer;
 }
-button:hover:not(:disabled) { background: var(--surface-2); }
+a.button { display: inline-block; text-decoration: none; font-size: 13px; }
+button:hover:not(:disabled),
+a.button:hover { background: var(--surface-2); }
 button:active:not(:disabled) { transform: scale(0.985); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 

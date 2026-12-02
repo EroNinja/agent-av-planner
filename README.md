@@ -207,6 +207,8 @@ strict, proposal criterion, grounded, macro F1, malformed and truncated answers,
 tokens, and the paired McNemar p against Baseline A. `--format csv` or `--format latex`
 change the output, and `--output FILE` writes it to a file. The numbers come from the
 same analysis as `analyze.py`, so the report cannot disagree with the dashboard.
+In the dashboard, the **Copy table**, **CSV** and **LaTeX** buttons on the Paired analysis
+card do the same through `GET /api/report?sweep_ids=...&format=...`.
 
 ---
 
