@@ -49,3 +49,25 @@ export function num(value: number | null | undefined, digits = 2): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
   return value.toFixed(digits);
 }
+
+/** What a request was in the ground truth. Red is the fault itself; amber is
+ * the decoy, so a model that blames it is visibly blaming the wrong thing. */
+export const ROLE_COLORS: Record<string, string> = {
+  injected: "#d03b3b",
+  red_herring: "#eda100",
+  error: "#ec835a",
+  ok: "#2a78d6",
+};
+
+export const ROLE_LABELS: Record<string, string> = {
+  injected: "injected fault",
+  red_herring: "red herring",
+  error: "other error",
+  ok: "ok",
+};
+
+export const CLAIM_LABELS: Record<string, string> = {
+  error_type: "error type",
+  request_ids: "request ids",
+  latency: "latency",
+};

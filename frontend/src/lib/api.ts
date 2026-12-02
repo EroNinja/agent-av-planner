@@ -53,6 +53,100 @@ export interface LogSummary {
   unparsed_lines: number;
 }
 
+export type RequestRole = "injected" | "red_herring" | "error" | "ok";
+
+export interface TimelineRequest {
+  request_id: number;
+  line: number;
+  t_ms: number | null;
+  latency_ms: number | null;
+  status: string;
+  error_type: string | null;
+  message: string | null;
+  role: RequestRole;
+}
+
+export interface TimelineWarning {
+  line: number;
+  t_ms: number | null;
+  component: string | null;
+  message: string | null;
+  after_request: number | null;
+}
+
+export interface Timeline {
+  requests: TimelineRequest[];
+  warnings: TimelineWarning[];
+  unparsed_lines: number;
+  fault_type: string | null;
+  injected_request_ids: number[];
+  red_herring_request_ids: number[];
+  failing_request_ids: number[];
+  failure_blocks: [number, number][];
+  injected_blocks: [number, number][];
+  latency: { mean: number | null; min: number | null; max: number | null; healthy_band: [number, number] };
+  duration_ms: number | null;
+}
+
+export interface Claim {
+  kind: "error_type" | "request_ids" | "latency";
+  start: number;
+  end: number;
+  text: string;
+  supported: boolean;
+  note: string;
+  ids?: number[];
+  says_success?: boolean;
+  value?: number;
+}
+
+export interface Segment {
+  text: string;
+  claim?: number;
+}
+
+export interface ExplorerAnswer {
+  id: number;
+  created_at: string | null;
+  sweep_id: string | null;
+  condition: Condition;
+  provider: string;
+  model: string;
+  predicted_fault: string | null;
+  correct: boolean | null;
+  confidence: number | null;
+  malformed: boolean;
+  api_error: boolean;
+  truncated: boolean;
+  evidence_score: number | null;
+  failure_labels: string[];
+  explanation: string;
+  claims: Claim[];
+  segments: Segment[];
+  cited_failure_ids: number[];
+  cited_injected: number[];
+  cited_not_injected: number[];
+  tokens: { input: number; output: number };
+  latency_ms: number | null;
+}
+
+export interface ExplorerView extends LogInfo {
+  timeline: Timeline;
+  summary: LogSummary & {
+    dominant_error_type: string | null;
+    isolated_errors: { error_type: string; request_ids: number[] }[];
+    only_isolated_errors: boolean;
+  };
+  answers: ExplorerAnswer[];
+  answer_stats: {
+    total: number;
+    correct: number;
+    scored: number;
+    with_unsupported_claims: number;
+    predictions: Record<string, number>;
+  };
+}
+
 export interface EvidenceReport {
   claims_checked: number;
   claims_supported: number;
@@ -336,6 +430,8 @@ export const api = {
     json<{ sweep_ids: string[]; arms: AnalysisArm[] }>(
       `/api/analysis${sweepId ? `?sweep_ids=${sweepId}` : ""}`,
     ),
+  explorer: (name: string, runs = 50) =>
+    json<ExplorerView>(`/api/explorer/${encodeURIComponent(name)}?runs=${runs}`),
   /** The report table as text, or the URL that downloads it. */
   reportUrl: (sweepId: string | null, format: ReportFormat = "markdown") =>
     `/api/report?format=${format}${sweepId ? `&sweep_ids=${sweepId}` : ""}`,
