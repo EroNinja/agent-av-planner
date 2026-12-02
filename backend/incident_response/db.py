@@ -185,6 +185,35 @@ def list_runs(
     return [dict(row) for row in rows]
 
 
+def runs_for_log(conn: sqlite3.Connection, log_name: str, limit: int = 50) -> list[dict]:
+    """Every stored diagnosis of one log, newest first, with its payload decoded."""
+    rows = conn.execute(
+        """
+        SELECT id, created_at, sweep_id, condition, provider, model, predicted_fault, true_fault,
+               correct, confidence, malformed, api_error, evidence_score, explanation,
+               failure_labels, input_tokens, output_tokens, llm_latency_ms, payload
+        FROM runs
+        WHERE log_name = ?
+        ORDER BY id DESC
+        LIMIT ?
+        """,
+        (log_name, limit),
+    ).fetchall()
+    records = []
+    for row in rows:
+        record = dict(row)
+        try:
+            record["payload"] = json.loads(record["payload"] or "{}")
+        except (TypeError, json.JSONDecodeError):
+            record["payload"] = {}
+        try:
+            record["failure_labels"] = json.loads(record["failure_labels"] or "[]")
+        except (TypeError, json.JSONDecodeError):
+            record["failure_labels"] = []
+        records.append(record)
+    return records
+
+
 def get_run(conn: sqlite3.Connection, run_id: int) -> dict | None:
     row = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
     if row is None:

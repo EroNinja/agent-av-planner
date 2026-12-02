@@ -69,6 +69,12 @@ check("analysis covers extra conditions", set(analysis["others"]) == {"pipeline_
 runs = json.loads(call(f"/api/runs?sweep_id={sweep['sweep_id']}")[1])["runs"]
 check("runs recorded", len(runs) == 32 and "failure_labels" in runs[0])
 check("run detail", json.loads(call(f"/api/runs/{runs[0]['id']}")[1])["id"] == runs[0]["id"])
+status, text = call(f"/api/explorer/{name}")
+view = json.loads(text)
+check("explorer view", status == 200 and view["true_fault"] == "pool_exhausted" and len(view["timeline"]["requests"]) == 30)
+check("explorer marks the injected burst", any(r["role"] == "injected" for r in view["timeline"]["requests"]))
+check("explorer lists the stored answers", view["answer_stats"]["total"] >= 4 and view["answers"][0]["segments"], view["answer_stats"])
+check("explorer on an unknown log is 404", call("/api/explorer/missing_log")[0] == 404)
 status, text = call(f"/api/report?sweep_ids={sweep['sweep_id']}")
 check("report table", status == 200 and text.startswith("| Model |") and sweep["sweep_id"] in text, text[:60])
 status, text = call(f"/api/report?sweep_ids={sweep['sweep_id']}&format=csv")

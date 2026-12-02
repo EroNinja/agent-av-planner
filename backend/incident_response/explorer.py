@@ -8,9 +8,10 @@ answer up against it, claim by claim. Nothing here feeds back into scoring.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 
-from .agents.log_correlator import LINE_RE
+from .agents.log_correlator import LINE_RE, correlate
 from .evidence import (
     ERROR_TYPE_RE,
     ID_MENTION_RE,
@@ -255,3 +256,64 @@ def segment_explanation(explanation: str, claims: list[dict]) -> list[dict]:
     if cursor < len(explanation):
         segments.append({"text": explanation[cursor:]})
     return segments
+
+
+# --------------------------------------------------------------------------
+# One log, everything about it
+# --------------------------------------------------------------------------
+
+
+def _answer(run: dict, log_text: str, summary: dict, injected: set[int]) -> dict:
+    """A stored diagnosis, reduced to what the explorer shows."""
+    payload = run.get("payload") or {}
+    explanation = run.get("explanation") or payload.get("explanation") or ""
+    claims = annotate_claims(explanation, log_text, summary)
+    cited = sorted({i for claim in claims if claim["kind"] == "request_ids" and not claim["says_success"] for i in claim["ids"]})
+    return {
+        "id": run["id"],
+        "created_at": run.get("created_at"),
+        "sweep_id": run.get("sweep_id"),
+        "condition": run["condition"],
+        "provider": run["provider"],
+        "model": run["model"],
+        "predicted_fault": run.get("predicted_fault"),
+        "correct": None if run.get("api_error") else bool(run.get("correct")),
+        "confidence": run.get("confidence"),
+        "malformed": bool(run.get("malformed")),
+        "api_error": bool(run.get("api_error")),
+        "truncated": bool(payload.get("truncated")),
+        "evidence_score": run.get("evidence_score"),
+        "failure_labels": run.get("failure_labels") or [],
+        "explanation": explanation,
+        "claims": claims,
+        "segments": segment_explanation(explanation, claims),
+        "cited_failure_ids": cited,
+        "cited_injected": sorted(set(cited) & injected),
+        "cited_not_injected": sorted(set(cited) - injected),
+        "tokens": {"input": run.get("input_tokens") or 0, "output": run.get("output_tokens") or 0},
+        "latency_ms": run.get("llm_latency_ms"),
+    }
+
+
+def explore(log_text: str, meta: dict | None, runs: list[dict]) -> dict:
+    """The explorer's whole view of one log: timeline, parser summary and answers."""
+    summary = correlate(log_text).to_dict()
+    timeline = build_timeline(log_text, meta)
+    injected = set(timeline["injected_request_ids"])
+    answers = [_answer(run, log_text, summary, injected) for run in runs]
+    scored = [answer for answer in answers if answer["correct"] is not None]
+    return {
+        "timeline": timeline,
+        "summary": summary,
+        "answers": answers,
+        "answer_stats": {
+            "total": len(answers),
+            "correct": sum(1 for answer in scored if answer["correct"]),
+            "scored": len(scored),
+            "with_unsupported_claims": sum(
+                1 for answer in answers if any(not claim["supported"] for claim in answer["claims"])
+            ),
+            "predictions": dict(Counter(answer["predicted_fault"] or "unparsed" for answer in scored).most_common()),
+        },
+    }
+

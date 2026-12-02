@@ -32,6 +32,7 @@ from . import db
 from .analysis import analyze
 from .conditions import ALL_CONDITIONS, CONDITIONS, diagnose_stream
 from .evaluation import Arm, plan_size, run_sweep_stream, select_logs, validate_arms
+from .explorer import explore
 from .key_store import KeyStore, KeyStoreError
 from .log_generator import discover_logs, generate_log, generate_suite
 from .providers import PROVIDERS, get_client, provider_catalog, verify_key
@@ -277,6 +278,18 @@ def get_log(name: str) -> dict:
     for record in discover_logs(LOGS_DIR):
         if record.name == name:
             return {**_log_payload(record), "text": record.text(), "meta": record.meta()}
+    raise HTTPException(status_code=404, detail=f"no log named '{name}'")
+
+
+@app.get("/api/explorer/{name}")
+def explorer(name: str, runs: int = Query(default=50, ge=0, le=500)) -> dict:
+    """One log laid out request by request, with every stored answer about it."""
+    for record in discover_logs(LOGS_DIR):
+        if record.name == name:
+            return {
+                **_log_payload(record),
+                **explore(record.text(), record.meta(), db.runs_for_log(_conn, name, runs)),
+            }
     raise HTTPException(status_code=404, detail=f"no log named '{name}'")
 
 
