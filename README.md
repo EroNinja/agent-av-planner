@@ -103,6 +103,8 @@ backend/
     log_generator.py        writes <scenario>.log + hidden <scenario>.meta.json
     taxonomy.py             fault types, descriptions, runbook table
     evidence.py             automatic evidence-citation scoring
+    explorer.py             per-request timeline and located claims for the Explorer tab
+    report.py               report tables as Markdown, CSV or LaTeX
     conditions.py           the two experimental arms, as event streams
     evaluation.py           sweep engine (log × model × condition)
     db.py                   SQLite persistence + aggregation
@@ -119,7 +121,8 @@ backend/
   diagnose.py  run_pipeline.py  generate_logs.py  evaluate.py
 
 frontend/
-  src/components/  DiagnoseView · AgentTrace · VerdictCard · CompareView · RunsView
+  src/components/  DiagnoseView · AgentTrace · VerdictCard · CompareView · RunsView · ExplorerView
+  src/components/explorer/  LogPicker · RequestTimeline · RequestDetail · RawLogPanel · SummaryPanel · AnswersPanel · AnswerCard
 ```
 
 The CLI and the API both import the same core package, so the web tier cannot
@@ -209,6 +212,31 @@ change the output, and `--output FILE` writes it to a file. The numbers come fro
 same analysis as `analyze.py`, so the report cannot disagree with the dashboard.
 In the dashboard, the **Copy table**, **CSV** and **LaTeX** buttons on the Paired analysis
 card do the same through `GET /api/report?sweep_ids=...&format=...`.
+
+---
+
+## Log Explorer
+
+The **Explorer** tab shows one log request by request, which is the quickest way to see
+why a model got a log right or wrong:
+
+- **Timeline.** Latency per request, coloured by what the request was in the ground
+  truth: the injected fault, a red herring, another error or ok. It is drawn over the
+  healthy 20-100ms band and the injected window. A strip below shows only the failures,
+  so a `pool_exhausted` burst reads as one solid block and `dependency_down` as evenly
+  spaced cells. Click a bar or use the arrow keys to select a request.
+- **Raw log and parser summary** side by side: what Baseline A sees and what the
+  pipeline's model sees instead, with the gap and longest-run fields that separate the
+  two database faults.
+- **What the models said.** Every stored answer for the log. Each claim in an
+  explanation (an error type, a request id, a latency figure) is underlined green if the
+  log backs it up and red if not, by the same rules as the evidence score. Selecting an
+  answer outlines the requests it cites on the timeline, and says how many of them the
+  fault actually broke.
+
+The data comes from `GET /api/explorer/{log_name}`, built in
+`incident_response/explorer.py`. A test holds its claim checks to the evidence score's
+verdicts, so the page and the reported numbers cannot disagree.
 
 ---
 
