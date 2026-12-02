@@ -56,6 +56,24 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE INDEX IF NOT EXISTS idx_runs_sweep    ON runs(sweep_id);
 CREATE INDEX IF NOT EXISTS idx_runs_model    ON runs(provider, model, condition);
 CREATE INDEX IF NOT EXISTS idx_runs_created  ON runs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS experiments (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    finished_at  TEXT,
+    status       TEXT NOT NULL DEFAULT 'running',
+    spec         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS experiment_sweeps (
+    experiment_id TEXT    NOT NULL REFERENCES experiments(id),
+    sweep_id      TEXT    NOT NULL,
+    position      INTEGER NOT NULL,
+    variant_key   TEXT    NOT NULL,
+    variant       TEXT    NOT NULL,
+    PRIMARY KEY (experiment_id, sweep_id)
+);
 """
 
 
@@ -307,6 +325,70 @@ def latest_sweep(conn: sqlite3.Connection) -> str | None:
         "SELECT sweep_id FROM runs WHERE sweep_id IS NOT NULL ORDER BY id DESC LIMIT 1"
     ).fetchone()
     return row["sweep_id"] if row else None
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def create_experiment(conn: sqlite3.Connection, experiment_id: str, name: str, spec: dict) -> None:
+    conn.execute(
+        "INSERT INTO experiments (id, name, created_at, status, spec) VALUES (?, ?, ?, 'running', ?)",
+        (experiment_id, name, _now(), json.dumps(spec)),
+    )
+    conn.commit()
+
+
+def add_experiment_sweep(
+    conn: sqlite3.Connection, experiment_id: str, sweep_id: str, position: int, variant: dict
+) -> None:
+    conn.execute(
+        """
+        INSERT OR REPLACE INTO experiment_sweeps (experiment_id, sweep_id, position, variant_key, variant)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (experiment_id, sweep_id, position, variant["key"], json.dumps(variant)),
+    )
+    conn.commit()
+
+
+def finish_experiment(conn: sqlite3.Connection, experiment_id: str, status: str = "done") -> None:
+    conn.execute(
+        "UPDATE experiments SET status = ?, finished_at = ? WHERE id = ?",
+        (status, _now(), experiment_id),
+    )
+    conn.commit()
+
+
+def _experiment_row(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    record = dict(row)
+    record["spec"] = json.loads(record["spec"] or "{}")
+    sweeps = conn.execute(
+        """
+        SELECT s.sweep_id, s.position, s.variant_key, s.variant,
+               COUNT(r.id) AS n_runs,
+               SUM(CASE WHEN r.api_error = 0 AND r.correct = 1 THEN 1 ELSE 0 END) * 1.0
+                 / NULLIF(SUM(1 - r.api_error), 0) AS accuracy
+        FROM experiment_sweeps s
+        LEFT JOIN runs r ON r.sweep_id = s.sweep_id
+        WHERE s.experiment_id = ?
+        GROUP BY s.sweep_id
+        ORDER BY s.position
+        """,
+        (record["id"],),
+    ).fetchall()
+    record["sweeps"] = [{**dict(sweep), "variant": json.loads(sweep["variant"])} for sweep in sweeps]
+    return record
+
+
+def list_experiments(conn: sqlite3.Connection, limit: int = 50) -> list[dict]:
+    rows = conn.execute("SELECT * FROM experiments ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,)).fetchall()
+    return [_experiment_row(conn, row) for row in rows]
+
+
+def get_experiment(conn: sqlite3.Connection, experiment_id: str) -> dict | None:
+    row = conn.execute("SELECT * FROM experiments WHERE id = ?", (experiment_id,)).fetchone()
+    return None if row is None else _experiment_row(conn, row)
 
 
 def list_sweeps(conn: sqlite3.Connection, limit: int = 50) -> list[dict]:
