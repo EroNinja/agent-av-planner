@@ -489,3 +489,58 @@ mark.claim.bad { border-color: var(--critical); background: color-mix(in srgb, v
 .label-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .good-text { color: var(--good); }
 .bad-text { color: var(--critical); }
+
+/* ------------------------------------------------------------- Experiments */
+
+.experiments > * + * { margin-top: 16px; }
+.experiments .cols.experiments-cols { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); }
+@media (max-width: 1000px) {
+  .experiments .cols.experiments-cols { grid-template-columns: minmax(0, 1fr); }
+}
+
+.experiment-builder { display: grid; gap: 16px; }
+.experiment-builder section { display: grid; gap: 6px; }
+.experiment-builder h4,
+.comparison-block h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+.plan-line { font-size: 12.5px; color: var(--text-secondary); }
+.feed {
+  max-height: 160px;
+  overflow-y: auto;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.experiment-list { display: grid; gap: 8px; max-height: 320px; overflow-y: auto; }
+.experiment-item {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
+  border-color: var(--border);
+}
+.experiment-item.active { border-color: var(--text-primary); background: var(--surface-2); }
+.variant-strip { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.comparison-block { margin-top: 20px; }
+.comparison-block h4 { margin-bottom: 8px; text-transform: none; letter-spacing: 0; font-size: 13px; }
+
+.compare-pickers { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.compare-pickers label { display: grid; gap: 4px; flex: 1 1 280px; font-size: 12px; color: var(--text-muted); }
+
+.significant { font-weight: 700; color: var(--text-primary); background: color-mix(in srgb, var(--warning) 30%, transparent); padding: 0 4px; border-radius: 3px; }
+.link-button { border: none; padding: 0; background: none; color: var(--series-1); font-size: 12px; text-decoration: underline; }
+.link-button:hover:not(:disabled) { background: none; }
+.changed-row > td { background: var(--surface-0); }
+table.data.nested { font-size: 12px; }
+.comparison-table > thead > tr > th,
+.comparison-table > tbody > tr:not(.changed-row) > td { white-space: nowrap; }
+.experiment-builder .toggle { align-items: flex-start; }
+.experiment-builder .toggle input { margin-top: 2px; }

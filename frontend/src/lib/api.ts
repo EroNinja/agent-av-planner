@@ -275,6 +275,112 @@ export interface CountStat extends RateStat {
 
 export type ReportFormat = "markdown" | "csv" | "latex";
 
+export interface VariantInfo {
+  hint: boolean;
+  latency_range: boolean;
+  key: string;
+  label: string;
+}
+
+export interface FactorInfo {
+  name: string;
+  levels: { value: boolean; label: string }[];
+  default: boolean;
+}
+
+export interface ExperimentSweep {
+  sweep_id: string;
+  position: number;
+  variant_key: string;
+  variant: VariantInfo;
+  n_runs: number;
+  accuracy: number | null;
+}
+
+export interface ChangedAnswer {
+  log_name: string;
+  true_fault: string;
+  predicted_a: string | null;
+  predicted_b: string | null;
+  correct_a: boolean;
+  correct_b: boolean;
+}
+
+export interface ComparisonGroup {
+  provider: string;
+  model: string;
+  condition: Condition;
+  n_pairs: number;
+  accuracy_a: RateStat;
+  accuracy_b: RateStat;
+  delta: number | null;
+  only_a: number;
+  only_b: number;
+  p: number;
+  false_alarms_a: RateStat;
+  false_alarms_b: RateStat;
+  malformed_a: number;
+  malformed_b: number;
+  evidence_a: number | null;
+  evidence_b: number | null;
+  tokens_in_a: number | null;
+  tokens_in_b: number | null;
+  changed: ChangedAnswer[];
+}
+
+export interface SweepComparison {
+  sweep_a: string;
+  sweep_b: string;
+  n_runs_a: number;
+  n_runs_b: number;
+  n_shared: number;
+  only_in_a: number;
+  only_in_b: number;
+  groups: ComparisonGroup[];
+}
+
+export interface ExperimentRecord {
+  id: string;
+  name: string;
+  created_at: string;
+  finished_at: string | null;
+  status: "running" | "done" | "failed" | "stopped";
+  spec: Record<string, unknown>;
+  sweeps: ExperimentSweep[];
+}
+
+export interface ExperimentDetail extends ExperimentRecord {
+  baseline_sweep: string | null;
+  comparisons: (SweepComparison & { sweep_id: string; variant: VariantInfo })[];
+}
+
+export interface SweepInfo {
+  sweep_id: string;
+  started_at: string;
+  n_runs: number;
+  n_arms: number;
+  accuracy: number | null;
+}
+
+export interface ExperimentEvent {
+  type: string;
+  experiment_id?: string;
+  variant_key?: string;
+  position?: number;
+  variant?: VariantInfo;
+  sweep_id?: string;
+  experiment_completed?: number;
+  experiment_total?: number;
+  log_name?: string;
+  condition?: string;
+  predicted_fault?: string | null;
+  correct?: boolean;
+  api_error?: boolean;
+  arm?: string;
+  error?: string;
+  message?: string;
+}
+
 export interface ClassStat {
   support: number;
   precision: number | null;
@@ -430,6 +536,17 @@ export const api = {
     json<{ sweep_ids: string[]; arms: AnalysisArm[] }>(
       `/api/analysis${sweepId ? `?sweep_ids=${sweepId}` : ""}`,
     ),
+  experimentFactors: () => json<{ max_variants: number; factors: FactorInfo[] }>("/api/experiments/factors"),
+  startExperiment: (body: Record<string, unknown>) =>
+    json<{ experiment_id: string; total: number; n_logs: number; variants: VariantInfo[] }>("/api/experiments", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  experiments: () => json<{ experiments: ExperimentRecord[] }>("/api/experiments"),
+  experiment: (id: string) => json<ExperimentDetail>(`/api/experiments/${encodeURIComponent(id)}`),
+  compare: (a: string, b: string) =>
+    json<SweepComparison>(`/api/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
+  sweepList: () => json<{ sweeps: SweepInfo[] }>("/api/sweeps"),
   explorer: (name: string, runs = 50) =>
     json<ExplorerView>(`/api/explorer/${encodeURIComponent(name)}?runs=${runs}`),
   /** The report table as text, or the URL that downloads it. */

@@ -2,17 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type LogInfo, type ProviderInfo } from "./lib/api";
 import CompareView from "./components/CompareView";
 import DiagnoseView from "./components/DiagnoseView";
+import ExperimentsView from "./components/ExperimentsView";
 import ExplorerView from "./components/ExplorerView";
 import KeysDialog from "./components/KeysDialog";
 import RealLogView from "./components/RealLogView";
 import RunsView from "./components/RunsView";
 
-type Tab = "diagnose" | "explorer" | "compare" | "runs" | "real";
+type Tab = "diagnose" | "explorer" | "compare" | "experiments" | "runs" | "real";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "diagnose", label: "Diagnose" },
   { id: "explorer", label: "Explorer" },
   { id: "compare", label: "Compare" },
+  { id: "experiments", label: "Experiments" },
   { id: "runs", label: "Runs" },
   { id: "real", label: "Real log" },
 ];
@@ -85,6 +87,7 @@ export default function App() {
         )}
         {tab === "explorer" && <ExplorerView logs={logs} />}
         {tab === "compare" && <CompareView providers={providers} logs={logs} />}
+        {tab === "experiments" && <ExperimentsView providers={providers} logs={logs} />}
         {tab === "runs" && <RunsView />}
         {tab === "real" && <RealLogView providers={providers} />}
       </main>
